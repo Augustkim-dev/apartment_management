@@ -38,6 +38,103 @@ interface EstimationPreview {
   };
 }
 
+// 날짜 + 시간을 고른 뒤 [확인]/[취소]로 확정하는 커스텀 피커
+// (네이티브 datetime-local은 확인/취소 버튼을 넣을 수 없어 대체)
+function DateTimePicker({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string; // 'YYYY-MM-DDTHH:mm' 또는 ''
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draftDate, setDraftDate] = useState('');
+  const [draftTime, setDraftTime] = useState('');
+
+  const openPicker = () => {
+    if (value) {
+      const [d, t] = value.split('T');
+      setDraftDate(d || '');
+      setDraftTime(t || '');
+    } else {
+      setDraftDate('');
+      setDraftTime('');
+    }
+    setOpen(true);
+  };
+
+  const confirm = () => {
+    if (draftDate && draftTime) {
+      onChange(`${draftDate}T${draftTime}`);
+    }
+    setOpen(false);
+  };
+
+  const cancel = () => setOpen(false);
+
+  const display = value ? value.replace('T', ' ') : '';
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={openPicker}
+        className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-left text-sm"
+      >
+        {display || <span className="text-gray-400">{placeholder || '날짜와 시간 선택'}</span>}
+      </button>
+
+      {open && (
+        <>
+          {/* 바깥 클릭 시 닫힘 (취소와 동일) */}
+          <div className="fixed inset-0 z-40" onClick={cancel} />
+          <div className="absolute z-50 mt-1 w-full min-w-[16rem] rounded-md border border-gray-200 bg-white p-3 shadow-lg">
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-gray-600">날짜</label>
+                <input
+                  type="date"
+                  value={draftDate}
+                  onChange={(e) => setDraftDate(e.target.value)}
+                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600">시간</label>
+                <input
+                  type="time"
+                  value={draftTime}
+                  onChange={(e) => setDraftTime(e.target.value)}
+                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="mt-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={cancel}
+                className="rounded-md border px-4 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={confirm}
+                disabled={!draftDate || !draftTime}
+                className="rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                확인
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function NewMoveSettlementPage() {
   return (
     <Suspense fallback={
@@ -292,11 +389,10 @@ function NewMoveSettlementContent() {
               <label className="block text-sm font-medium text-gray-700">
                 퇴거 일시 *
               </label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={settlementDate}
-                onChange={(e) => setSettlementDate(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                onChange={setSettlementDate}
+                placeholder="날짜와 시간을 선택하세요"
               />
             </div>
             <div>
@@ -311,6 +407,9 @@ function NewMoveSettlementContent() {
                 placeholder="예: 12345.67"
                 className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               />
+              <p className="mt-1 text-xs text-gray-500">
+                계량기의 전기누적값을 입력해주세요
+              </p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700">
@@ -325,8 +424,7 @@ function NewMoveSettlementContent() {
                 className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               />
               <p className="mt-1 text-xs text-gray-500">
-                직전 검침값(전기기준값)을 알고 있으면 직접 입력하세요. 비워두면 시스템이 최근
-                청구 기록에서 자동 조회합니다. 사용량 = 퇴거 계량기값 − 이전 검침값.
+                전기기준값을 알면 넣어주세요
               </p>
             </div>
           </div>
