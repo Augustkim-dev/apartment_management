@@ -740,10 +740,30 @@ export class MoveSettlementService {
   // ============================================
 
   /**
-   * 호실의 현재 active tenant 조회
+   * 호실의 현재 세입자 확정 + tenants 정합화 (자기치유)
+   *
+   * 배경: 이 시스템은 현재 세입자를 users↔units만 동기화하고(worklog 024),
+   * tenants는 별도로 관리한다. 그래서 유저관리로 세입자가 바뀌면 tenants에는
+   * 옛 세입자가 status='active'로 남아, 이사정산이 엉뚱한 사람을 퇴거자로 잡는다.
+   * (예: 201호 - units.tenant_name=박현주인데 tenants active=이항)
+   *
+   * 해결: units.tenant_name(worklog 030이 정한 현재 세입자 소스)을 기준으로
+   * tenants의 active 행이 실제 현재 세입자와 다르면 정합화한다.
+   *   - 잘못 남은 active tenants는 moved_out 처리
+   *   - 실제 현재 세입자용 tenants 행을 생성/활성화
+   * 멱등: 다음 호출 시 이미 일치하면 그대로 반환(중복 생성 없음).
    */
   private async getActiveTenant(unitId: number): Promise<RowDataPacket | null> {
-    const rows = await query<RowDataPacket[]>(
+    // 현재 세입자 소스: units.tenant_name
+    const unitRows = await query<RowDataPacket[]>(
+      `SELECT tenant_name, contact, move_in_date FROM units WHERE id = ?`,
+      [unitId]
+    );
+    const unit = unitRows.length > 0 ? unitRows[0] : null;
+    const residentName: string | null = unit?.tenant_name ?? null;
+
+    // 현재 active tenants 행
+    const activeRows = await query<RowDataPacket[]>(
       `SELECT id, name, contact, email, move_in_date, move_in_reading
        FROM tenants
        WHERE unit_id = ? AND status = 'active'
@@ -751,7 +771,40 @@ export class MoveSettlementService {
        LIMIT 1`,
       [unitId]
     );
-    return rows.length > 0 ? rows[0] : null;
+    const active = activeRows.length > 0 ? activeRows[0] : null;
+
+    // units에 현재 세입자 정보가 없으면(공실 등) 기존 동작으로 폴백
+    if (!residentName) {
+      return active;
+    }
+
+    // active tenants가 실제 현재 세입자와 일치 → 정상 (대다수 호실)
+    if (active && active.name === residentName) {
+      return active;
+    }
+
+    // 불일치(stale) 또는 active 없음 → tenants 정합화
+    // 1) 잘못 남아있는 active tenants는 moved_out 처리 (날짜/검침값은 건드리지 않음)
+    if (active) {
+      await execute(
+        `UPDATE tenants SET status = 'moved_out', updated_at = NOW() WHERE id = ?`,
+        [active.id]
+      );
+    }
+    // 2) 실제 현재 세입자 tenants 행 생성
+    const insertResult = await execute(
+      `INSERT INTO tenants (unit_id, name, contact, status, move_in_date)
+       VALUES (?, ?, ?, 'active', ?)`,
+      [unitId, residentName, unit?.contact ?? null, unit?.move_in_date ?? null]
+    );
+
+    // 생성된 행을 기존 반환 형태로 재조회
+    const newRows = await query<RowDataPacket[]>(
+      `SELECT id, name, contact, email, move_in_date, move_in_reading
+       FROM tenants WHERE id = ?`,
+      [insertResult.insertId]
+    );
+    return newRows.length > 0 ? newRows[0] : null;
   }
 
   /**
