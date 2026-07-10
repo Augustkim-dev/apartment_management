@@ -150,9 +150,14 @@ export class EstimationService {
    */
   async estimatePreview(
     unitId: number,
-    meterReading: number
+    meterReading: number,
+    previousReadingOverride?: number
   ): Promise<EstimationResult> {
+    const hasOverride =
+      previousReadingOverride != null && !Number.isNaN(previousReadingOverride);
+
     // 1. 해당 호실의 이전 검침값 조회 (최근 unit_bill의 current_reading)
+    //    override가 있어도 기준 월(refYear/refMonth) 결정을 위해 조회는 수행
     const previousReadingRow = await query<RowDataPacket[]>(
       `SELECT ub.current_reading, mb.bill_year, mb.bill_month
        FROM unit_bills ub
@@ -191,6 +196,11 @@ export class EstimationService {
       refMonth = now.getMonth() + 1;
     }
 
+    // override가 지정된 경우, 사용량 계산에는 입력값을 우선 사용 (참조 월은 위에서 결정)
+    if (hasOverride) {
+      previousReading = previousReadingOverride as number;
+    }
+
     // 2. 퇴거자 사용량 계산
     const outgoingUsage = meterReading - previousReading;
     if (outgoingUsage < 0) {
@@ -211,8 +221,10 @@ export class EstimationService {
     const monthsData = await this.getLast3MonthsData(queryYear, queryMonth);
     const estimatedCharges = this.calculateAverage(monthsData);
 
-    // 4. 추정 청구서 계산
-    return this.calculateMoveOutBill(outgoingUsage, estimatedCharges);
+    // 4. 추정 청구서 계산 (사용된 이전 검침값 포함)
+    const result = this.calculateMoveOutBill(outgoingUsage, estimatedCharges);
+    result.previousReading = previousReading;
+    return result;
   }
 
   /**

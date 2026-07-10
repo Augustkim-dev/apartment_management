@@ -19,6 +19,7 @@ interface UnitInfo {
 
 interface EstimationPreview {
   outgoingUsage: number;
+  previousReading?: number;
   estimatedCharges: {
     avgTotalUsage: number;
     avgTotalAmount: number;
@@ -68,6 +69,7 @@ function NewMoveSettlementContent() {
   // Step 2: 퇴거 정보
   const [settlementDate, setSettlementDate] = useState('');
   const [meterReading, setMeterReading] = useState('');
+  const [previousReading, setPreviousReading] = useState('');
 
   // Step 3: 추정 결과
   const [estimation, setEstimation] = useState<EstimationPreview | null>(null);
@@ -124,6 +126,7 @@ function NewMoveSettlementContent() {
         body: JSON.stringify({
           unitId: selectedUnitId,
           meterReading: parseFloat(meterReading),
+          previousReading: previousReading ? parseFloat(previousReading) : undefined,
         }),
       });
       const data = await res.json();
@@ -131,6 +134,12 @@ function NewMoveSettlementContent() {
       if (!data.success) {
         toast.error(data.message || data.error || '추정 계산에 실패했습니다.');
         return;
+      }
+
+      // 이전 검침값을 직접 입력하지 않았다면, 자동 조회된 값을 필드에 채워
+      // 관리자가 확인/보정할 수 있게 한다.
+      if (!previousReading && data.estimation?.previousReading != null) {
+        setPreviousReading(String(data.estimation.previousReading));
       }
 
       setEstimation(data.estimation);
@@ -152,6 +161,7 @@ function NewMoveSettlementContent() {
         unitId: selectedUnitId,
         settlementDate,
         meterReading: parseFloat(meterReading),
+        previousReading: previousReading ? parseFloat(previousReading) : undefined,
         notes: notes || undefined,
       };
 
@@ -302,6 +312,23 @@ function NewMoveSettlementContent() {
                 className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               />
             </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700">
+                이전 검침값 (kWh)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                value={previousReading}
+                onChange={(e) => setPreviousReading(e.target.value)}
+                placeholder="비워두면 최근 검침값 자동 조회"
+                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                직전 검침값(전기기준값)을 알고 있으면 직접 입력하세요. 비워두면 시스템이 최근
+                청구 기록에서 자동 조회합니다. 사용량 = 퇴거 계량기값 − 이전 검침값.
+              </p>
+            </div>
           </div>
           <div className="mt-6 flex justify-between">
             <button
@@ -339,6 +366,12 @@ function NewMoveSettlementContent() {
               <p className="text-2xl font-bold text-blue-600">
                 {fmtNumber(estimation.outgoingUsage)} kWh
               </p>
+              {estimation.previousReading != null && (
+                <p className="mt-1 text-xs text-gray-500">
+                  퇴거 계량기값 {meterReading} − 이전 검침값{' '}
+                  {estimation.previousReading} = {fmtNumber(estimation.outgoingUsage)} kWh
+                </p>
+              )}
               <p className="mt-1 text-xs text-gray-500">
                 비율: {(estimation.calculatedBill.usageRatio * 100).toFixed(2)}%
               </p>

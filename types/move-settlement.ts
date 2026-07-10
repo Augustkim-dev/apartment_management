@@ -22,6 +22,7 @@ export interface EstimatedBuildingCharges {
 // 추정 결과 (미리보기 + 저장 시 사용)
 export interface EstimationResult {
   outgoingUsage: number;
+  previousReading?: number;        // 사용량 계산에 실제 사용된 이전 검침값
   estimatedCharges: EstimatedBuildingCharges;
   calculatedBill: {
     usageRatio: number;
@@ -45,6 +46,7 @@ export interface MoveOutSettlementRequest {
   unitId: number;
   settlementDate: string;          // ISO datetime (퇴거 일시)
   meterReading: number;            // 퇴거 시 계량기값
+  previousReading?: number;        // 이전(직전) 검침값 - 지정 시 자동 조회 대신 사용
   incomingTenant?: {               // 즉시 입주자 등록 (선택)
     name: string;
     contact?: string;
@@ -59,6 +61,7 @@ export interface MoveOutSettlementRequest {
 export interface EstimatePreviewRequest {
   unitId: number;
   meterReading: number;            // 퇴거 시 계량기값
+  previousReading?: number;        // 이전(직전) 검침값 - 지정 시 자동 조회 대신 사용
 }
 
 // 입주자 등록 요청 (나중에 등록하는 경우)

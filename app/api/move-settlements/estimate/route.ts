@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
 
     const result = await estimationService.estimatePreview(
       body.unitId,
-      body.meterReading
+      body.meterReading,
+      body.previousReading
     );
 
     return NextResponse.json({

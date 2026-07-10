@@ -31,7 +31,14 @@ export class MoveSettlementService {
     request: MoveOutSettlementRequest,
     userId?: number
   ): Promise<MoveSettlementResponse> {
-    const { unitId, settlementDate, meterReading, incomingTenant, notes } = request;
+    const {
+      unitId,
+      settlementDate,
+      meterReading,
+      previousReading: previousReadingOverride,
+      incomingTenant,
+      notes,
+    } = request;
     const settlementDateObj = new Date(settlementDate);
 
     // 1. 현재 active tenant 조회
@@ -43,8 +50,13 @@ export class MoveSettlementService {
       };
     }
 
-    // 2. 이전 검침값 조회 (최근 unit_bill 또는 tenant의 move_in_reading)
-    const previousReading = await this.getPreviousReading(unitId, activeTenant.id);
+    // 2. 이전 검침값 결정
+    //    - 요청에 previousReading이 지정되면 그 값을 사용 (관리자 직접 입력/보정)
+    //    - 없으면 최근 unit_bill 또는 tenant의 move_in_reading 자동 조회
+    const previousReading =
+      previousReadingOverride != null && !Number.isNaN(previousReadingOverride)
+        ? previousReadingOverride
+        : await this.getPreviousReading(unitId, activeTenant.id);
 
     // 3. 퇴거자 사용량 계산
     const outgoingUsage = meterReading - previousReading;
