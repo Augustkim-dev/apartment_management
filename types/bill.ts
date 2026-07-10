@@ -52,8 +52,8 @@ export interface KepcoInvoiceData {
 
 export interface UnitUsageData {
   unitNumber: string;
-  previousReading: number;
-  currentReading: number;
+  previousReading: number;   // 전기기준값 (전월 누적 검침)
+  currentReading: number;    // 전기누적값 (당월 누적 검침)
   usage: number;
   notes?: string;
 }

@@ -52,6 +52,27 @@ export class UnitBillsService {
         }
       }
 
+      // previous_reading 자동 상속용: 직전 달까지의 호실별 최신 regular current_reading
+      // (입력에서 전기누적값만 받고 전월 기준값은 직전 달 값으로 자동 채움)
+      const prevReadingByUnit = new Map<number, number>();
+      if (billYear && billMonth) {
+        const [prevRows] = await conn.execute<RowDataPacket[]>(
+          `SELECT ub.unit_id, ub.current_reading
+           FROM unit_bills ub
+           JOIN monthly_bills mb ON ub.monthly_bill_id = mb.id
+           WHERE ub.bill_type = 'regular' AND ub.current_reading IS NOT NULL
+             AND (mb.bill_year < ? OR (mb.bill_year = ? AND mb.bill_month < ?))
+           ORDER BY mb.bill_year DESC, mb.bill_month DESC`,
+          [billYear, billYear, billMonth]
+        );
+        for (const r of prevRows) {
+          // 호실별 첫 등장 = 최신 직전값만 채택
+          if (!prevReadingByUnit.has(r.unit_id) && r.current_reading != null) {
+            prevReadingByUnit.set(r.unit_id, parseFloat(r.current_reading));
+          }
+        }
+      }
+
       // monthly_bills에서 due_date 및 건물 전체 요금 데이터 조회
       const [monthlyBills] = await conn.execute<RowDataPacket[]>(
         `SELECT due_date, total_usage, basic_fee, power_fee, climate_fee,
@@ -163,6 +184,12 @@ export class UnitBillsService {
           });
         } else {
           // 일반 호실: regular 청구서 생성 (기존 로직)
+          // previous_reading: 입력값(전기기준값)이 있으면 우선, 없으면 직전 달 current_reading 상속
+          const previousReadingValue =
+            unitBill.previousReading && unitBill.previousReading > 0
+              ? unitBill.previousReading
+              : (prevReadingByUnit.get(unitId) ?? null);
+
           const [result] = await conn.execute<ResultSetHeader>(
             `INSERT INTO unit_bills (
               monthly_bill_id, unit_id,
@@ -181,7 +208,7 @@ export class UnitBillsService {
               tenantId,
               tenantName,
               tenantContact,
-              unitBill.previousReading || null,
+              previousReadingValue,
               unitBill.currentReading || null,
               unitBill.usage,
               unitBill.usageRatio,

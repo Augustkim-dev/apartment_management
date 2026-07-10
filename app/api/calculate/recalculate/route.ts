@@ -128,8 +128,8 @@ export async function POST(request: NextRequest) {
       .map((item: any) => ({
         unitNumber: String(item.unitNumber || item['호'] || ''),
         moveInDate: item.moveInDate || item['이사일'] || '',
-        previousReading: Number(item.previousReading || item['전기누적값'] || 0),
-        currentReading: Number(item.currentReading || item['전기기준값'] || 0),
+        currentReading: Number(item.currentReading || item['전기누적값'] || 0),
+        previousReading: Number(item.previousReading || item['전기기준값'] || 0),
         usage: Number(item.usage || item['전기사용량'] || 0),
       }))
       .filter((unit: any) => unit.unitNumber && unit.usage > 0);

@@ -8,8 +8,8 @@ export interface UnitBillCalculation {
 
   // 검침 정보
   billingPeriod: string;        // 검침 기간 (예: "2025-6-10 ~ 2025-7-9")
-  previousReading: number;      // 전기누적값
-  currentReading: number;       // 전기기준값
+  previousReading: number;      // 전기기준값 (전월 누적 검침 = previous_reading)
+  currentReading: number;       // 전기누적값 (당월 누적 검침 = current_reading)
   usage: number;                // 전기사용량 (kWh)
 
   // 비율 계산
@@ -53,8 +53,8 @@ export interface CalculationInput {
   unitUsages: Array<{
     unitNumber: string;         // 호실 번호
     moveInDate?: string;        // 이사 날짜
-    previousReading: number;    // 전기누적값
-    currentReading: number;     // 전기기준값
+    previousReading: number;    // 전기기준값 (전월 누적 검침)
+    currentReading: number;     // 전기누적값 (당월 누적 검침)
     usage: number;              // 사용량 (kWh)
   }>;
 

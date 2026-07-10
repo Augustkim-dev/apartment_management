@@ -35,8 +35,8 @@ export async function POST(request: NextRequest) {
     const unitUsages = excelData.map((row: any) => ({
       unitNumber: String(row['호'] || row.unitNumber || ''),
       moveInDate: row['이사일'] || row.moveInDate || '',
-      previousReading: Number(row['전기누적값'] || row.previousReading || 0),
-      currentReading: Number(row['전기기준값'] || row.currentReading || 0),
+      currentReading: Number(row['전기누적값'] || row.currentReading || 0),
+      previousReading: Number(row['전기기준값'] || row.previousReading || 0),
       usage: Number(row['전기사용량'] || row['전기사용량 (Kwh)'] || row.usage || 0)
     })).filter((unit: any) => unit.unitNumber && unit.usage > 0);
 

@@ -84,6 +84,10 @@ export default function DataEntryPage() {
   const [unitUsages, setUnitUsages] = useState<Record<string, string>>(
     () => Object.fromEntries(UNIT_NUMBERS.map(u => [u, '']))
   );
+  // 호실별 전기누적값(당월 검침 = current_reading). 비워두면 저장 안 함.
+  const [unitReadings, setUnitReadings] = useState<Record<string, string>>(
+    () => Object.fromEntries(UNIT_NUMBERS.map(u => [u, '']))
+  );
   const [excelEditId, setExcelEditId] = useState<number | null>(null);
 
   // PDF 자동 합계 계산
@@ -168,15 +172,21 @@ export default function DataEntryPage() {
         if (result.success && result.data) {
           const d = result.data;
           const newUsages: Record<string, string> = {};
-          UNIT_NUMBERS.forEach(u => { newUsages[u] = ''; });
+          const newReadings: Record<string, string> = {};
+          UNIT_NUMBERS.forEach(u => { newUsages[u] = ''; newReadings[u] = ''; });
           if (Array.isArray(d.unit_data)) {
             d.unit_data.forEach((item: any) => {
               if (item.unitNumber && UNIT_NUMBERS.includes(item.unitNumber)) {
                 newUsages[item.unitNumber] = String(item.usage || '');
+                // currentReading = 전기누적값 (당월 검침)
+                newReadings[item.unitNumber] = item.currentReading
+                  ? String(item.currentReading)
+                  : '';
               }
             });
           }
           setUnitUsages(newUsages);
+          setUnitReadings(newReadings);
           setExcelEditId(d.id);
           toast.success(`${selectedYear}년 ${selectedMonth}월 데이터를 불러왔습니다. (ID: ${d.id})`);
         } else {
@@ -227,6 +237,7 @@ export default function DataEntryPage() {
 
   const resetExcelForm = () => {
     setUnitUsages(Object.fromEntries(UNIT_NUMBERS.map(u => [u, ''])));
+    setUnitReadings(Object.fromEntries(UNIT_NUMBERS.map(u => [u, ''])));
     setExcelEditId(null);
   };
 
@@ -303,8 +314,10 @@ export default function DataEntryPage() {
     try {
       const unitData = UNIT_NUMBERS.map(unitNumber => ({
         unitNumber,
+        // previousReading(전월 기준)은 저장 시 직전 달 current_reading에서 자동 상속
         previousReading: 0,
-        currentReading: 0,
+        // currentReading(전기누적값 = 당월 검침). 비워두면 0 → NULL 저장
+        currentReading: Number(unitReadings[unitNumber]) || 0,
         usage: Number(unitUsages[unitNumber]) || 0,
       }));
 
@@ -352,6 +365,10 @@ export default function DataEntryPage() {
 
   const handleUnitUsageChange = (unitNumber: string, value: string) => {
     setUnitUsages(prev => ({ ...prev, [unitNumber]: value }));
+  };
+
+  const handleUnitReadingChange = (unitNumber: string, value: string) => {
+    setUnitReadings(prev => ({ ...prev, [unitNumber]: value }));
   };
 
   return (
@@ -643,6 +660,12 @@ export default function DataEntryPage() {
                   {floor.label}
                 </h4>
                 <div className="space-y-2">
+                  {/* 컬럼 헤더: 사용량 / 전기누적값 */}
+                  <div className="flex items-center gap-2 px-1">
+                    <span className="w-12" />
+                    <span className="flex-1 text-[11px] text-gray-500 text-center">사용량 (kWh)</span>
+                    <span className="flex-1 text-[11px] text-gray-500 text-center">전기누적값</span>
+                  </div>
                   {floor.units.map(unitNumber => (
                     <div key={unitNumber} className="flex items-center gap-2">
                       <label className="w-12 text-sm font-medium text-gray-600 text-right">
@@ -654,10 +677,20 @@ export default function DataEntryPage() {
                           step="0.1"
                           value={unitUsages[unitNumber]}
                           onChange={(e) => handleUnitUsageChange(unitNumber, e.target.value)}
-                          placeholder="0"
+                          placeholder="사용량"
                           className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 pr-10"
                         />
                         <span className="absolute right-2 top-1.5 text-xs text-gray-400">kWh</span>
+                      </div>
+                      <div className="relative flex-1">
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={unitReadings[unitNumber]}
+                          onChange={(e) => handleUnitReadingChange(unitNumber, e.target.value)}
+                          placeholder="누적값"
+                          className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+                        />
                       </div>
                     </div>
                   ))}

@@ -67,9 +67,11 @@ export class UnitUsageParser {
         const h = header.toLowerCase();
         if (h.includes('호실') || h.includes('호수') || h.includes('unit') || h.includes('room') || h === '호' || index === 0) {
           columnMap.unitNumber = index;
-        } else if (h.includes('전월') || h.includes('previous') || h.includes('이전')) {
+        } else if (h.includes('전월') || h.includes('previous') || h.includes('이전') || h.includes('기준')) {
+          // 전기기준값(전월 누적) = previous_reading
           columnMap.previousReading = index;
-        } else if (h.includes('당월') || h.includes('current') || h.includes('현재')) {
+        } else if (h.includes('당월') || h.includes('current') || h.includes('현재') || h.includes('누적')) {
+          // 전기누적값(당월 누적) = current_reading
           columnMap.currentReading = index;
         } else if (h.includes('사용') || h.includes('usage') || h.includes('량')) {
           columnMap.usage = index;
