@@ -270,7 +270,7 @@ function NewMoveSettlementContent() {
       const data = await res.json();
 
       if (!data.success) {
-        toast.error(data.message || '이사 정산 생성에 실패했습니다.');
+        toast.error(data.message || data.error || '이사 정산 생성에 실패했습니다.');
         return;
       }
 

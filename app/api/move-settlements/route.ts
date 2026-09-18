@@ -51,7 +51,11 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('이사 정산 생성 오류:', error);
     return NextResponse.json(
-      { success: false, error: error.message },
+      {
+        success: false,
+        message: `이사 정산 생성 중 오류가 발생했습니다: ${error.message}`,
+        error: error.message,
+      },
       { status: 500 }
     );
   }

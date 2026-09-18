@@ -762,13 +762,12 @@ export class MoveSettlementService {
     const unit = unitRows.length > 0 ? unitRows[0] : null;
     const residentName: string | null = unit?.tenant_name ?? null;
 
-    // 현재 active tenants 행
+    // 현재 active tenants 행 (여러 개 남아있을 수 있으므로 전부 조회)
     const activeRows = await query<RowDataPacket[]>(
       `SELECT id, name, contact, email, move_in_date, move_in_reading
        FROM tenants
        WHERE unit_id = ? AND status = 'active'
-       ORDER BY id DESC
-       LIMIT 1`,
+       ORDER BY id DESC`,
       [unitId]
     );
     const active = activeRows.length > 0 ? activeRows[0] : null;
@@ -784,27 +783,81 @@ export class MoveSettlementService {
     }
 
     // 불일치(stale) 또는 active 없음 → tenants 정합화
-    // 1) 잘못 남아있는 active tenants는 moved_out 처리 (날짜/검침값은 건드리지 않음)
-    if (active) {
-      await execute(
-        `UPDATE tenants SET status = 'moved_out', updated_at = NOW() WHERE id = ?`,
-        [active.id]
+    // tenants.move_in_date는 NOT NULL이므로 units.move_in_date가 비어 있으면 폴백 적용
+    const moveInDate = await this.resolveMoveInDateFallback(unitId, unit?.move_in_date ?? null);
+
+    // INSERT를 먼저 수행하고 성공한 뒤에만 기존 active 행을 moved_out 처리한다.
+    // (INSERT 실패 시 호실에 active 세입자가 하나도 없는 상태가 남지 않도록)
+    // 두 작업은 하나의 트랜잭션으로 묶는다.
+    const newTenantId = await transaction(async (conn) => {
+      const [insertResult] = await conn.execute<ResultSetHeader>(
+        `INSERT INTO tenants (unit_id, name, contact, status, move_in_date)
+         VALUES (?, ?, ?, 'active', ?)`,
+        [unitId, residentName, unit?.contact ?? null, moveInDate]
       );
-    }
-    // 2) 실제 현재 세입자 tenants 행 생성
-    const insertResult = await execute(
-      `INSERT INTO tenants (unit_id, name, contact, status, move_in_date)
-       VALUES (?, ?, ?, 'active', ?)`,
-      [unitId, residentName, unit?.contact ?? null, unit?.move_in_date ?? null]
-    );
+
+      // 잘못 남아있는 active tenants는 전부 moved_out 처리 (날짜/검침값은 건드리지 않음)
+      if (activeRows.length > 0) {
+        const staleIds = activeRows.map((row) => row.id as number);
+        const placeholders = staleIds.map(() => '?').join(', ');
+        await conn.execute(
+          `UPDATE tenants SET status = 'moved_out', updated_at = NOW() WHERE id IN (${placeholders})`,
+          staleIds
+        );
+      }
+
+      return insertResult.insertId;
+    });
 
     // 생성된 행을 기존 반환 형태로 재조회
     const newRows = await query<RowDataPacket[]>(
-      `SELECT id, name, contact, email, move_in_date, move_in_reading
+      `SELECT id, name, contact, email, move_in_reading, move_in_date
        FROM tenants WHERE id = ?`,
-      [insertResult.insertId]
+      [newTenantId]
     );
     return newRows.length > 0 ? newRows[0] : null;
+  }
+
+  /**
+   * tenants.move_in_date(NOT NULL)에 넣을 입주일 결정
+   * 1순위: units.move_in_date
+   * 2순위: 해당 호실에서 가장 최근 퇴거한 세입자의 move_out_date
+   * 3순위: 해당 호실 최근 regular 청구서의 청구기간 시작일
+   * 4순위: 오늘 날짜
+   */
+  private async resolveMoveInDateFallback(
+    unitId: number,
+    unitMoveInDate: Date | string | null
+  ): Promise<string> {
+    if (unitMoveInDate) {
+      return this.formatDate(new Date(unitMoveInDate));
+    }
+
+    const lastMovedOut = await query<RowDataPacket[]>(
+      `SELECT move_out_date FROM tenants
+       WHERE unit_id = ? AND status = 'moved_out' AND move_out_date IS NOT NULL
+       ORDER BY move_out_date DESC, id DESC
+       LIMIT 1`,
+      [unitId]
+    );
+    if (lastMovedOut.length > 0 && lastMovedOut[0].move_out_date) {
+      return this.formatDate(new Date(lastMovedOut[0].move_out_date));
+    }
+
+    const lastBill = await query<RowDataPacket[]>(
+      `SELECT COALESCE(ub.billing_period_start, mb.billing_period_start) AS period_start
+       FROM unit_bills ub
+       JOIN monthly_bills mb ON ub.monthly_bill_id = mb.id
+       WHERE ub.unit_id = ? AND ub.bill_type = 'regular'
+       ORDER BY mb.bill_year DESC, mb.bill_month DESC
+       LIMIT 1`,
+      [unitId]
+    );
+    if (lastBill.length > 0 && lastBill[0].period_start) {
+      return this.formatDate(new Date(lastBill[0].period_start));
+    }
+
+    return this.formatDate(new Date());
   }
 
   /**
