@@ -127,7 +127,20 @@ export class KepcoInvoiceParser {
       
       console.log('Extracted text length:', text.length);
       console.log('First 500 chars:', text.substring(0, 500));
-      
+
+      // 이미지로만 된 PDF(스캔본, "Microsoft Print to PDF"로 다시 저장한 파일 등)는 텍스트가 없다.
+      // 이 경우 샘플 데이터로 대체되지 않도록 명확한 오류로 실패시킨다.
+      const meaningfulChars = text.replace(/[\s\u0000-\u001f]/g, '').length;
+      if (meaningfulChars < 30) {
+        console.warn(`Image-only PDF detected (text chars: ${meaningfulChars})`);
+        return {
+          success: false,
+          error:
+            '텍스트가 없는(이미지로 된) PDF입니다. 스캔하거나 "PDF로 인쇄"로 다시 저장한 파일은 읽을 수 없습니다. ' +
+            '한전 사이버지점에서 받은 원본 PDF를 업로드하거나, 수동 데이터 입력 메뉴에서 금액을 직접 입력해 주세요.'
+        };
+      }
+
       // 텍스트 정규화 (불필요한 공백 제거)
       const normalizedText = text.replace(/\s+/g, ' ').trim();
       
